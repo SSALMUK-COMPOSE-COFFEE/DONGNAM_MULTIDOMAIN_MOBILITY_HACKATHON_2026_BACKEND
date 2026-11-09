@@ -1,12 +1,13 @@
 import json
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import PlainTextResponse
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
-from freshswitch_backend.api.access import require_demo_reset
+from freshswitch_backend.api.access import bearer, require_demo_reset
 from freshswitch_backend.api.saas_sandbox import SandboxResetResponse, sandbox_reset_response
 from freshswitch_backend.coldchain import coldchain_store
 from freshswitch_backend.config import get_settings
@@ -768,7 +769,17 @@ def curl_script(base: str = DEFAULT_CURL_BASE) -> str:
     return "\n".join(lines) + "\n"
 
 
-@router.post("/reset", dependencies=[Depends(require_demo_reset)])
+def require_reset_access(
+    credential: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    include_lots: bool = Query(False),
+    scope: Literal["demo", "sandbox"] = Query("demo"),
+) -> None:
+    if scope == "demo" and not include_lots:
+        return
+    require_demo_reset(credential)
+
+
+@router.post("/reset", dependencies=[Depends(require_reset_access)])
 def reset(
     include_lots: bool = Query(False),
     scope: Literal["demo", "sandbox"] = Query("demo"),

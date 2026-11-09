@@ -62,7 +62,7 @@ def test_reset_disabled_without_token_preserves_all_state(client, monkeypatch):
     session = create(client)
     monkeypatch.setattr(access, "get_settings", lambda: Settings(_env_file=None))
     before = len(quality_history.observations())
-    assert client.post("/api/demo/reset").status_code == 403
+    assert client.post("/api/demo/reset", params={"include_lots": True}).status_code == 403
     assert client.get(f"/api/plans/{session['plan_id']}").status_code == 200
     assert len(quality_history.observations()) == before
 
@@ -79,10 +79,22 @@ def test_reset_requires_correct_bearer_token(client, monkeypatch):
         {"Authorization": "Bearer wrong"},
         {"Authorization": "Basic admin-test-token"},
     ):
-        assert client.post("/api/demo/reset", headers=headers).status_code == 401
+        response = client.post("/api/demo/reset", params={"include_lots": True}, headers=headers)
+        assert response.status_code == 401
         assert client.get(f"/api/plans/{session['plan_id']}").status_code == 200
-    response = client.post("/api/demo/reset", headers={"Authorization": "Bearer admin-test-token"})
+    response = client.post(
+        "/api/demo/reset",
+        params={"include_lots": True},
+        headers={"Authorization": "Bearer admin-test-token"},
+    )
     assert response.status_code == 200
+    assert client.get(f"/api/plans/{session['plan_id']}").status_code == 404
+
+
+def test_plain_demo_reset_needs_no_token(client, monkeypatch):
+    session = create(client)
+    monkeypatch.setattr(access, "get_settings", lambda: Settings(_env_file=None))
+    assert client.post("/api/demo/reset").status_code == 200
     assert client.get(f"/api/plans/{session['plan_id']}").status_code == 404
 
 
